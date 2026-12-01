@@ -6,8 +6,12 @@ on:
   check_suite:
     types: [completed]
   status:
+  repository_dispatch:
+    # The publisher asks for a prompt retry after a patch fails validation.
+    types: [review-autofix-retry]
   schedule:
-    - cron: '7,17,27,37,47,57 * * * *'
+    # Event triggers handle completed reviews/checks; reconcile missed events hourly.
+    - cron: '7 * * * *'
   workflow_dispatch:
     inputs:
       pr_number:
@@ -32,7 +36,7 @@ jobs:
   discover:
     if: (github.event_name == 'workflow_dispatch' && inputs.dry_run) || (vars.REVIEW_AUTOFIX_ENABLED == 'true' &&
       github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 5
     permissions:
       contents: read
@@ -70,14 +74,14 @@ jobs:
       uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       with:
         repository: KanopyAI/kanopy-autofix
-        ref: 7b15bddf782197759d7bca21da949e00d727dc88
+        ref: 497fe9cde23a6feb2f1d7b87125b73b42b225eaf
         token: ${{ steps.engine-token.outputs.token || secrets.AUTOFIX_ENGINE_READ_TOKEN || secrets.REVIEW_FIXER_TOKEN
           }}
         path: engine
         persist-credentials: false
     - name: Verify engine and policy pins
       env:
-        ENGINE_SHA: 7b15bddf782197759d7bca21da949e00d727dc88
+        ENGINE_SHA: 497fe9cde23a6feb2f1d7b87125b73b42b225eaf
         POLICY_SHA: ${{ github.workflow_sha }}
       run: python3 engine/scripts/validate_consumer.py --root control --engine engine --engine-sha "$ENGINE_SHA"
         --policy-sha "$POLICY_SHA"
@@ -97,8 +101,8 @@ jobs:
         python3 engine/.github/scripts/review_autofix.py scan "${args[@]}"
     - name: Mint publisher token
       id: app-token
-      if: '!inputs.dry_run && vars.AUTOMATION_APP_ID != '''' && (steps.scan.outputs.matrix != ''[]'' || (steps.scan.outputs.codex_requests
-        != ''[]'' && steps.scan.outputs.codex_requests != ''''))'
+      if: '!inputs.dry_run && vars.AUTOMATION_APP_ID != '''' && (steps.scan.outputs.matrix != ''[]'' || steps.scan.outputs.deliver
+        == ''true'' || (steps.scan.outputs.codex_requests != ''[]'' && steps.scan.outputs.codex_requests != ''''))'
       continue-on-error: true
       uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510
       with:
@@ -124,6 +128,17 @@ jobs:
         CODEX_REQUEST_TOKEN: ${{ secrets.REVIEW_FIXER_TOKEN || steps.app-token.outputs.token }}
         CODEX_REQUESTS: ${{ steps.scan.outputs.codex_requests }}
       run: python3 engine/.github/scripts/review_autofix.py request-codex-reviews --numbers "$CODEX_REQUESTS"
+    - name: Merge clean PRs and open due promotions
+      if: steps.scan.outputs.deliver == 'true' && !inputs.dry_run
+      continue-on-error: true
+      env:
+        GH_TOKEN: ${{ github.token }}
+        REVIEW_FIXER_TOKEN: ${{ steps.app-token.outputs.token || secrets.REVIEW_FIXER_TOKEN }}
+        PR_NUMBER: ${{ inputs.pr_number }}
+      run: |
+        args=()
+        if [ -n "$PR_NUMBER" ]; then args+=(--number "$PR_NUMBER"); fi
+        python3 engine/.github/scripts/review_autofix_delivery.py "${args[@]}"
     defaults:
       run:
         shell: bash
@@ -137,7 +152,7 @@ jobs:
         pr: ${{ fromJSON(needs.discover.outputs.matrix) }}
     uses: ./.github/workflows/review-autofix-pr.yml
     with:
-      engine_sha: 7b15bddf782197759d7bca21da949e00d727dc88
+      engine_sha: 497fe9cde23a6feb2f1d7b87125b73b42b225eaf
       policy_sha: ${{ github.workflow_sha }}
       pr_number: ${{ format('{0}', matrix.pr) }}
       kind: ${{ needs.discover.outputs.kind }}

@@ -1,0 +1,27 @@
+{
+  "id": "autofix-engine-497fe9cde23a",
+  "type": "internal",
+  "summary": "Updates the shared review-autofix engine to 497fe9cde23a.",
+  "audience": "Repository maintainers",
+  "customer_action": "None.",
+  "api": {
+    "impact": "none",
+    "assessment": "This PR updates only the pinned review automation engine and its generated caller workflows. With the new engine, automatic review fixes on Linux run on a larger build machine, a fix that fails its re-test is retried right away instead of at the hourly sweep, and a finished reviewer result is recognised in its current formats. Application source, API requests, authentication, authorization, links, scopes, pagination, downloads, storage, flags and processing outputs are unchanged.",
+    "endpoints": []
+  },
+  "availability": "on_deploy",
+  "rollout": "The engine version applies to pull requests after this update merges into the default branch. No application deployment, infrastructure apply or SDK publication is implied.",
+  "data_effect": "Existing and newly processed results are unchanged. No rerun or data migration is required. Web, mobile web and native iOS behavior is unchanged; no TestFlight or App Store release is involved.",
+  "dependencies": [],
+  "notice_url": "",
+  "notice_date": "",
+  "effective_date": "",
+  "developer_notice": {
+    "publish": false,
+    "reason": "Internal review automation version update.",
+    "summary": "",
+    "action": "",
+    "availability": "",
+    "data_effect": ""
+  }
+}
