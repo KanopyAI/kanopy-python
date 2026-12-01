@@ -39,7 +39,8 @@ env:
   REVIEW_CONTROL_DIRECTORY: ${{ github.workspace }}/engine/.github/scripts
 jobs:
   fix:
-    runs-on: ${{ inputs.kind == 'ios' && 'macos-26' || 'ubuntu-latest' }}
+    runs-on: ${{ vars.REVIEW_AUTOFIX_RUNNER || (inputs.kind == 'ios' && 'macos-26' || 'blacksmith-16vcpu-ubuntu-2404')
+      }}
     timeout-minutes: 90
     permissions:
       contents: read
@@ -51,6 +52,11 @@ jobs:
       PR_NUMBER: ${{ inputs.pr_number }}
       REVIEW_DIRECTORY: ${{ github.workspace }}/review-context-${{ inputs.pr_number }}
       REVIEW_AUTOFIX_BOT_USERS: ${{ inputs.bot_users }}
+      REVIEW_AUTOFIX_RUNNER_LABEL: ${{ vars.REVIEW_AUTOFIX_RUNNER || (inputs.kind == 'ios' && 'macos-26' || 'blacksmith-16vcpu-ubuntu-2404')
+        }}
+      PIP_CACHE_DIR: ${{ github.workspace }}/review-autofix-downloads/pip
+      npm_config_cache: ${{ github.workspace }}/review-autofix-downloads/npm
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/review-autofix-downloads/playwright
     steps:
     - name: Checkout trusted caller policy
       uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -181,21 +187,43 @@ jobs:
       with:
         terraform_version: 1.9.8
         terraform_wrapper: false
+    - name: Restore dependency downloads
+      id: downloads
+      if: steps.prepare.outputs.ready == 'true' && inputs.kind != 'ios'
+      continue-on-error: true
+      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+      with:
+        path: ${{ github.workspace }}/review-autofix-downloads
+        key: review-autofix-downloads-v1-${{ runner.os }}-${{ runner.arch }}-${{ inputs.kind }}-${{ inputs.engine_sha
+          }}-pr-${{ inputs.pr_number }}-${{ hashFiles('source/**/requirements*.txt', 'source/**/pyproject.toml',
+          'source/**/setup.cfg', 'source/**/setup.py', 'source/**/package-lock.json') }}
     - name: Prepare repository validation
       if: steps.prepare.outputs.ready == 'true'
       run: |
         python3 engine/.github/scripts/review_autofix.py setup \
           --directory "$REVIEW_DIRECTORY" --source "$GITHUB_WORKSPACE/source"
+    - name: Save dependency downloads before model work
+      if: steps.prepare.outputs.ready == 'true' && inputs.kind != 'ios' && steps.downloads.outputs.cache-hit !=
+        'true' && steps.downloads.outputs.cache-primary-key != ''
+      continue-on-error: true
+      uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+      with:
+        path: ${{ github.workspace }}/review-autofix-downloads
+        key: ${{ steps.downloads.outputs.cache-primary-key }}
     - name: Install bounded Codex execution adapter
       if: steps.prepare.outputs.ready == 'true'
       env:
         REVIEW_AUTOFIX_FALLBACK_MODEL: ${{ vars.REVIEW_AUTOFIX_FALLBACK_MODEL }}
         REVIEW_AUTOFIX_MAX_WORKERS: ${{ vars.REVIEW_AUTOFIX_MAX_WORKERS || '6' }}
       run: python3 engine/.github/scripts/review_autofix_runner.py patch-action "$GITHUB_WORKSPACE/codex-action"
+    - name: Make the runner's sudo removable by the Codex action
+      if: steps.prepare.outputs.ready == 'true' && runner.os == 'Linux'
+      run: sudo --preserve-env=GITHUB_ACTIONS,RUNNER_ENVIRONMENT,REVIEW_AUTOFIX_RUNNER_LABEL python3 engine/.github/scripts/review_autofix_sudo.py
+        prepare
     - name: Preserve runner DNS before dropping privileges
       if: steps.prepare.outputs.ready == 'true' && runner.os == 'Linux'
       run: |
-        sudo --preserve-env=GITHUB_ACTIONS,RUNNER_ENVIRONMENT python3 engine/.github/scripts/review_autofix_dns.py configure
+        sudo --preserve-env=GITHUB_ACTIONS,RUNNER_ENVIRONMENT,REVIEW_AUTOFIX_RUNNER_LABEL python3 engine/.github/scripts/review_autofix_dns.py configure
         python3 engine/.github/scripts/review_autofix_dns.py check
     - name: Investigate and fix findings
       if: steps.prepare.outputs.ready == 'true'
@@ -208,11 +236,14 @@ jobs:
         prompt-file: ${{ env.REVIEW_DIRECTORY }}/prompt.md
         output-file: ${{ env.REVIEW_DIRECTORY }}/agent-report.json
         output-schema-file: ${{ github.workspace }}/engine/.github/prompts/review-autofix.schema.json
-        model: ${{ vars.REVIEW_AUTOFIX_MODEL }}
+        model: ${{ vars.REVIEW_AUTOFIX_MODEL || 'gpt-6.1-sol' }}
         effort: high
         sandbox: workspace-write
         safety-strategy: drop-sudo
         allow-bot-users: ${{ env.REVIEW_AUTOFIX_BOT_USERS }}
+    - name: Verify sudo is gone before pull request tests run
+      if: steps.prepare.outputs.ready == 'true' && runner.os == 'Linux'
+      run: python3 engine/.github/scripts/review_autofix_sudo.py verify
     - name: Verify DNS remains available after Codex
       if: always() && steps.prepare.outputs.ready == 'true' && runner.os == 'Linux'
       run: python3 engine/.github/scripts/review_autofix_dns.py check
