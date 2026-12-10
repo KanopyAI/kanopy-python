@@ -47,6 +47,14 @@ FLIGHT_LOG_SUFFIXES = frozenset({".csv", ".txt"})
 # Frame ``imagePath`` links use the public job asset operation
 # (GET /jobs/{job_id}/asset/{asset_path}), usually via its legacy /api alias.
 JOB_ASSET_PATH = re.compile(r"/api(?:/v1)?/jobs/[^/]+/asset/.+")
+# Largest page each inventory collection accepts.
+INVENTORY_PAGE_LIMITS: dict[str, int] = {"trees": 500, "poles": 500, "spans": 1000}
+# Consecutive "page changed while reading" answers tolerated for one page.
+MAX_PAGE_CHANGED_RETRIES = 5
+INVENTORY_EXPORT_FORMAT = "inventory-json"
+DEFAULT_EXPORT_POLL_SECONDS = 2.0
+# An inventory export is built in the background over the whole project.
+INVENTORY_EXPORT_POLL_SECONDS = 10.0
 
 # Public contract operations used by this first SDK surface. Contract tests
 # verify both the method/path and stable OpenAPI operation ID.
@@ -187,6 +195,11 @@ SDK_OPERATIONS: dict[str, tuple[str, str, str]] = {
         "get",
         "/jobs/{job_id}/folder-zip",
         "download_job_folder_zip",
+    ),
+    "get_job_asset": (
+        "get",
+        "/jobs/{job_id}/asset/{asset_path}",
+        "get_job_asset",
     ),
     "download_project_folder": (
         "get",
@@ -1147,6 +1160,150 @@ class Kanopy:
     def list_project_spans(self, project_id: str, **filters: Any) -> JsonObject:
         return self._inventory("spans", project_id, **filters)
 
+    def iter_project_trees(
+        self,
+        project_id: str,
+        *,
+        job_id: str | UUID | None = None,
+        limit: int = INVENTORY_PAGE_LIMITS["trees"],
+        **filters: Any,
+    ) -> Iterator[JsonObject]:
+        """Yield every tree record of a project, or of one job with ``job_id``.
+
+        ``filters`` are the collection's other query parameters, for example
+        ``include_frames=True``. Pages are read by cursor in a fixed order, so
+        ``sort`` is not accepted. A page the API refuses as too large (HTTP
+        413) is asked for again from the same position with half the
+        ``limit``, and a page that changed while it was read (HTTP 409
+        ``bulk_inventory_page_changed``) is read again; the scan never goes
+        back to the first page.
+        """
+        return self._iter_inventory("trees", project_id, job_id, limit, filters)
+
+    def iter_project_poles(
+        self,
+        project_id: str,
+        *,
+        job_id: str | UUID | None = None,
+        limit: int = INVENTORY_PAGE_LIMITS["poles"],
+        **filters: Any,
+    ) -> Iterator[JsonObject]:
+        """Yield every pole record; see :meth:`iter_project_trees`."""
+        return self._iter_inventory("poles", project_id, job_id, limit, filters)
+
+    def iter_project_spans(
+        self,
+        project_id: str,
+        *,
+        job_id: str | UUID | None = None,
+        limit: int = INVENTORY_PAGE_LIMITS["spans"],
+        **filters: Any,
+    ) -> Iterator[JsonObject]:
+        """Yield every span record; see :meth:`iter_project_trees`.
+
+        Spans are read by position (``skip``) because the span collection does
+        not answer with a cursor while a job's span summaries are still being
+        prepared. ``sort`` and ``sort_dir`` are accepted.
+        """
+        return self._iter_inventory("spans", project_id, job_id, limit, filters)
+
+    def _iter_inventory(
+        self,
+        kind: str,
+        project_id: str,
+        job_id: str | UUID | None,
+        limit: int,
+        filters: Mapping[str, Any],
+    ) -> Iterator[JsonObject]:
+        # Checked here, not in the generator, so a bad call fails where it is
+        # made and not at the first next().
+        maximum = INVENTORY_PAGE_LIMITS[kind]
+        if isinstance(limit, bool) or not isinstance(limit, int):
+            raise TypeError("limit must be an integer")
+        if not 1 <= limit <= maximum:
+            raise ValueError(f"limit must be in the range 1..{maximum} for {kind}")
+        by_cursor = kind != "spans"
+        owned = {"skip", "cursor", "skip_count", "count_only"}
+        if by_cursor:
+            owned |= {"sort", "sort_dir"}
+        refused = sorted(owned.intersection(filters))
+        if refused:
+            raise ValueError(
+                f"iter_project_{kind} controls paging itself; remove "
+                f"{', '.join(refused)} or call list_project_{kind}"
+            )
+        params = {key: value for key, value in filters.items() if value is not None}
+        if job_id is not None:
+            params["job_id"] = str(job_id)
+        return self._inventory_records(
+            kind, project_id, params, limit=limit, by_cursor=by_cursor
+        )
+
+    def _inventory_records(
+        self,
+        kind: str,
+        project_id: str,
+        params: JsonObject,
+        *,
+        limit: int,
+        by_cursor: bool,
+    ) -> Iterator[JsonObject]:
+        cursor = ""
+        seen_cursors: set[str] = set()
+        skip = 0
+        changed = 0
+        while True:
+            page: JsonObject = {**params, "limit": limit}
+            if by_cursor:
+                page["cursor"] = cursor
+            else:
+                page["skip"] = skip
+                if skip:
+                    # The count is only needed once.
+                    page["skip_count"] = True
+            try:
+                response = self._request(
+                    "GET", f"/projects/{project_id}/{kind}", params=page
+                )
+            except KanopyError as error:
+                if error.status_code == 413 and limit > 1:
+                    # Too much data for one page: same position, smaller page.
+                    limit //= 2
+                    continue
+                if (
+                    error.status_code == 409
+                    and error.code == "bulk_inventory_page_changed"
+                    and changed < MAX_PAGE_CHANGED_RETRIES
+                ):
+                    # The data changed during the read: same page again.
+                    time.sleep(
+                        self._retry_after_seconds(error.response, changed)
+                        if error.response is not None
+                        else self._backoff_seconds(changed)
+                    )
+                    changed += 1
+                    continue
+                raise
+            changed = 0
+            rows = self._object(response.json()).get(kind)
+            if not isinstance(rows, list) or not all(
+                isinstance(row, dict) for row in rows
+            ):
+                raise TypeError(f"Kanopy API returned {kind} with an unexpected shape")
+            yield from rows
+            if by_cursor:
+                next_cursor = response.headers.get("X-Next-Cursor")
+                if not next_cursor:
+                    return
+                if next_cursor in seen_cursors:
+                    raise RuntimeError(f"Kanopy API returned a repeated {kind} cursor")
+                seen_cursors.add(next_cursor)
+                cursor = next_cursor
+            else:
+                if len(rows) < limit:
+                    return
+                skip += len(rows)
+
     def get_project_object_counts(
         self, project_id: str, *, job_ids: Sequence[str] = ()
     ) -> JsonObject:
@@ -1157,8 +1314,43 @@ class Kanopy:
 
     # Exports and downloads
 
-    def create_project_export(self, project_id: str) -> JsonObject:
-        return self._object(self._json("POST", f"/projects/{project_id}/exports"))
+    def create_project_export(
+        self,
+        project_id: str,
+        *,
+        format: str | None = None,
+        fields: str | Iterable[str] | None = None,
+    ) -> JsonObject:
+        """Start, or reuse, a background export of a whole project.
+
+        Without ``format`` the export is the file package (per-job folders).
+        ``format="inventory-json"`` builds a ZIP holding ``manifest.json`` and
+        ``trees.jsonl``, ``poles.jsonl`` and ``spans.jsonl``: one record per
+        line, in the shape the inventory reads return. For that format
+        ``fields`` selects optional detail: any of ``observations``,
+        ``observation_frames``, ``frames``, ``all_frames``, ``veg_analyses``
+        and ``camera_poses`` (a comma-separated string or a list), or
+        ``"compact"`` for none. Leaving it out includes all of them.
+
+        This request is not retried, and each API key can make a limited
+        number of export requests per hour. Poll the returned export with
+        :meth:`wait_for_project_export` rather than sending it again.
+        """
+        params: JsonObject = {}
+        if format is not None:
+            params["format"] = format
+        if fields is not None:
+            if format != INVENTORY_EXPORT_FORMAT:
+                raise ValueError(
+                    f'fields applies only to format="{INVENTORY_EXPORT_FORMAT}"'
+                )
+            selected = fields if isinstance(fields, str) else ",".join(fields)
+            if not selected.strip():
+                raise ValueError('fields must name a field group or be "compact"')
+            params["fields"] = selected
+        return self._object(
+            self._json("POST", f"/projects/{project_id}/exports", params=params or None)
+        )
 
     def get_project_export(self, project_id: str, export_id: str) -> JsonObject:
         return self._object(
@@ -1171,9 +1363,13 @@ class Kanopy:
         export_id: str,
         *,
         timeout: float = 1800.0,
-        poll_interval: float = 2.0,
+        poll_interval: float | None = None,
     ) -> JsonObject:
-        """Poll an asynchronous project export until it completes or fails."""
+        """Poll an asynchronous project export until it completes or fails.
+
+        Without ``poll_interval`` an inventory export is polled every 10
+        seconds and a file package every 2 seconds.
+        """
         deadline = time.monotonic() + timeout
         while True:
             export = self.get_project_export(project_id, export_id)
@@ -1187,7 +1383,12 @@ class Kanopy:
                 raise TimeoutError(
                     f"Project export {export_id} did not complete within {timeout:g}s"
                 )
-            time.sleep(poll_interval)
+            if poll_interval is not None:
+                time.sleep(poll_interval)
+            elif export.get("format") == INVENTORY_EXPORT_FORMAT:
+                time.sleep(INVENTORY_EXPORT_POLL_SECONDS)
+            else:
+                time.sleep(DEFAULT_EXPORT_POLL_SECONDS)
 
     def download_project_export(
         self,
@@ -1195,10 +1396,19 @@ class Kanopy:
         destination: str | PathLike[str],
         *,
         timeout: float = 1800.0,
-        poll_interval: float = 2.0,
+        poll_interval: float | None = None,
+        format: str | None = None,
+        fields: str | Iterable[str] | None = None,
     ) -> Path:
-        """Build, wait for, and download a large project archive."""
-        created = self.create_project_export(project_id)
+        """Build, wait for, and download a whole-project export.
+
+        ``format`` and ``fields`` are passed to :meth:`create_project_export`.
+        The finished file is fetched from its signed storage link without the
+        API key.
+        """
+        if poll_interval is None and format == INVENTORY_EXPORT_FORMAT:
+            poll_interval = INVENTORY_EXPORT_POLL_SECONDS
+        created = self.create_project_export(project_id, format=format, fields=fields)
         export_id = str(created["id"])
         export = (
             created
@@ -1327,6 +1537,37 @@ class Kanopy:
         pole = self._object(poles[0])
         return self._analysis_pdf("Pole", pole, destination)
 
+    def get_job_asset(self, image_path: str) -> bytes:
+        """Return one job file, such as an evidence frame, as bytes.
+
+        ``image_path`` is the ``imagePath`` value of a tree or pole frame (read
+        with ``include_frames=True``). The API key is sent only to the job
+        asset operation on the configured API origin; a redirect to storage is
+        followed without it, and so is any other link. A file in cold storage
+        raises :class:`KanopyError` with status 409, a missing one 404.
+        """
+        response = self._job_asset_response(image_path)
+        if not response.is_success:
+            raise KanopyError(
+                f"Asset storage returned HTTP {response.status_code}",
+                status_code=response.status_code,
+            )
+        return response.content
+
+    def download_job_asset(
+        self, image_path: str, destination: str | PathLike[str]
+    ) -> Path:
+        """Save one job file, such as an evidence frame, to ``destination``.
+
+        Takes the same ``image_path`` as :meth:`get_job_asset` and sends the
+        API key under the same rule. The file is streamed and replaces
+        ``destination`` only once it is complete.
+        """
+        resolved = self._job_asset_url(image_path)
+        if self._is_job_asset_url(resolved):
+            return self._download(str(resolved), destination)
+        return self._download_url(str(resolved), destination, follow_redirects=True)
+
     def download_job_folder(
         self,
         job_id: str,
@@ -1402,11 +1643,19 @@ class Kanopy:
                 return self._write_download_atomically(response, target)
         return self._download_url(location, target)
 
-    def _download_url(self, url: str, destination: str | PathLike[str]) -> Path:
+    def _download_url(
+        self,
+        url: str,
+        destination: str | PathLike[str],
+        *,
+        follow_redirects: bool = False,
+    ) -> Path:
         """Stream an absolute, pre-signed storage URL without API credentials."""
         target = Path(destination)
-        with self._upload_client.stream("GET", url) as response:
-            if response.is_error:
+        with self._upload_client.stream(
+            "GET", url, follow_redirects=follow_redirects
+        ) as response:
+            if not response.is_success:
                 response.read()
                 raise KanopyError(
                     f"Export storage returned HTTP {response.status_code}",
@@ -1725,7 +1974,7 @@ class Kanopy:
         key, as downloads do.
         """
         try:
-            response = self._report_asset_response(url)
+            response = self._job_asset_response(url)
         except KanopyError as error:
             status_code = error.status_code
         except httpx.HTTPError:
@@ -1745,10 +1994,13 @@ class Kanopy:
         )
         return None
 
-    def _report_asset_response(self, url: str) -> httpx.Response:
+    def _job_asset_url(self, url: str) -> httpx.URL:
         # Join relative paths against the API origin. httpx's base-URL merge
         # would instead append "/api/jobs/..." to the "/api/v1/" base path.
-        resolved = httpx.URL(str(self._client.base_url)).join(url)
+        return httpx.URL(str(self._client.base_url)).join(url)
+
+    def _job_asset_response(self, url: str) -> httpx.Response:
+        resolved = self._job_asset_url(url)
         if not self._is_job_asset_url(resolved):
             return self._upload_client.get(resolved, follow_redirects=True)
         response = self._request("GET", str(resolved))
@@ -1756,7 +2008,7 @@ class Kanopy:
             location_header = response.headers.get("location")
             if not location_header:
                 raise KanopyError(
-                    "Report image redirect was missing a Location header",
+                    "Job asset redirect was missing a Location header",
                     status_code=response.status_code,
                 )
             location = resolved.join(location_header)

@@ -2,7 +2,8 @@
 
 `kanopy-ai` is the Python client for Kanopy's infrastructure inspection API.
 It covers the core integration workflow: create a project, upload footage,
-monitor processing, query network inventory, and download results.
+monitor processing, read the resulting trees, poles and spans as records, and
+download files.
 
 ## License and service boundary
 
@@ -47,7 +48,7 @@ with Kanopy(api_key="kpy_live_...") as kanopy:
 
     # Reconstruction is queued automatically when the upload completes.
     job = kanopy.wait_for_job(upload["job_id"], timeout=60 * 60)
-    trees = kanopy.list_project_trees(project["id"], job_id=job["id"])
+    trees = list(kanopy.iter_project_trees(project["id"], job_id=job["id"]))
 ```
 
 The default base URL is `https://app.kanopy-ai.com/api/v1`. For staging or
@@ -146,7 +147,174 @@ upload = kanopy.upload_large(
 )
 ```
 
-## Downloads and exports
+## Read results as records
+
+Results are trees, poles and spans. Read them as JSON records one job at a
+time; the iterators page for you and yield every record:
+
+```python
+with Kanopy(api_key="kpy_live_...", max_retries=8) as kanopy:
+    trees = list(kanopy.iter_project_trees(project_id, job_id=job_id))
+    poles = list(kanopy.iter_project_poles(project_id, job_id=job_id))
+    spans = list(kanopy.iter_project_spans(project_id, job_id=job_id))
+```
+
+Each iterator asks for the largest page the API allows (500 trees or poles,
+1,000 spans; pass `limit=` for less) and accepts the collection's other query
+parameters as keyword arguments. Optional detail is left out unless you ask
+for it:
+
+| Parameter | Adds to each record |
+| --- | --- |
+| `include_observations` | Every observation of the tree or pole, in full |
+| `include_frames` | Frame previews, each with an `imagePath` link to the image |
+| `include_all_frames` | The complete list of frames the tree or pole appears in |
+| `include_veg_analyses` | Vegetation analysis entries (trees) |
+| `include_camera_poses` | Camera pose data for the best frames |
+
+The iterators keep their position when the API pushes back:
+
+- HTTP 413 means the page would be too large. The same page is requested again
+  with half the `limit`, and the smaller size is kept for the rest of the read.
+  If a single record is still too large, the error is raised: ask for fewer
+  optional fields.
+- HTTP 409 `bulk_inventory_page_changed` means the data changed during the
+  read. The same page is read again after the wait the API names, up to five
+  times in a row, whatever `max_retries` is.
+- HTTP 429 and 503 name a wait in `Retry-After`. The client waits and retries
+  up to `max_retries` times, so give a long read a larger budget than the
+  default of two, as above. Once the budget is spent the error is raised and
+  the read ends.
+
+A read is never restarted from the first page. Trees and poles are paged by
+cursor in a fixed order, so `sort` is not accepted there; spans are paged by
+position and accept `sort` and `sort_dir`. Leave out `job_id` to read a whole
+project, but the API limits how often one organization may page through a
+whole project, so prefer one job at a time or the inventory export below.
+
+`list_project_trees`, `list_project_poles` and `list_project_spans` return one
+page as the API sends it (`{"trees": [...], "total": ...}`) when you need a
+single page or one record with all its detail:
+
+```python
+tree = kanopy.get_project_tree(
+    project_id, tree_id, include_observations=True, include_frames=True
+)
+pole = kanopy.list_project_poles(
+    project_id, pole_id=pole_id, include_observations=True, include_frames=True
+)["poles"][0]
+```
+
+### Keep your copy up to date
+
+Read each job once, then again only when the job list shows that it changed.
+A run with nothing changed costs one job-list request per 100 jobs and no
+inventory read at all.
+
+```python
+READERS = {
+    "trees": kanopy.iter_project_trees,
+    "poles": kanopy.iter_project_poles,
+    "spans": kanopy.iter_project_spans,
+}
+
+
+def refresh(project_id, seen, save):
+    """Read only the jobs that are new or changed since the last run.
+
+    seen maps job id -> marker from the previous run; keep it with your data.
+    save(job_id, kind, records) replaces what you hold for that job and kind.
+    """
+    for job in kanopy.iter_jobs(project_id=project_id):
+        marker = [
+            job["status"],
+            job.get("published_at"),
+            job.get("updated_at"),
+            job.get("risk_refreshed_at"),
+        ]
+        if job["status"] != "COMPLETED" or seen.get(job["id"]) == marker:
+            continue  # still processing, or nothing changed: no inventory read
+        for kind, read in READERS.items():
+            save(job["id"], kind, list(read(project_id, job_id=job["id"])))
+        seen[job["id"]] = marker
+```
+
+Replacing a job's records as a whole also drops records that were deleted in
+that job. A job that no longer appears in the list has left the project.
+
+## Whole-project inventory export
+
+For a first load or an occasional reconciliation, request an inventory export
+instead of paging through the project. It is built once in the background and
+downloaded directly from storage:
+
+```python
+import json
+import zipfile
+
+kanopy.download_project_export(
+    project_id,
+    "inventory.zip",
+    format="inventory-json",
+    fields=["frames", "veg_analyses"],
+    timeout=60 * 60,
+)
+
+with zipfile.ZipFile("inventory.zip") as archive:
+    with archive.open("trees.jsonl") as lines:
+        trees = [json.loads(line) for line in lines]
+```
+
+The archive holds `manifest.json`, `trees.jsonl`, `poles.jsonl` and
+`spans.jsonl`, one JSON record per line. Each record is the item the iterators
+yield, so code written for one works for the other. `fields` names the
+optional detail to include: any of `observations`, `observation_frames`,
+`frames`, `all_frames`, `veg_analyses` and `camera_poses`, as a list or a
+comma-separated string. `fields="compact"` includes none of them and leaving
+`fields` out includes all of them. Build time follows the number of records
+and the fields you ask for, so ask only for the fields you use.
+
+`download_project_export` starts the export, polls it every 10 seconds
+(`poll_interval=` changes that) and fetches the finished file from its signed
+storage link without your API key. To run the steps yourself, use
+`create_project_export(project_id, format="inventory-json", fields=...)`,
+`wait_for_project_export` and the export's `download_url`.
+
+A repeated request returns the same build only while the project's data is
+unchanged, and for at most an hour after that build completed. Each API key
+can make 10 export requests an hour, and the request that starts an export is
+never retried by the SDK: poll the export you have instead of asking again.
+
+## Evidence frames
+
+Records link to their imagery instead of carrying it. With
+`include_frames=True`, each frame of a tree or pole has an `imagePath`. Fetch
+a frame when someone opens the record instead of copying every image in
+advance:
+
+```python
+tree = kanopy.get_project_tree(project_id, tree_id, include_frames=True)
+for frame in tree["frames"]:
+    image = kanopy.get_job_asset(frame["imagePath"])  # bytes
+    show(tree["tree_id"], frame, image)
+
+# Or save it to a file.
+kanopy.download_job_asset(frame["imagePath"], "frame.jpg")
+```
+
+The API key needs job data download access. It is sent only to the job asset
+operation on the configured API origin; when the API answers with a redirect
+to a short-lived storage link, that link is fetched without the key, and so is
+any other link passed to these methods. A file that has moved to cold storage
+raises `KanopyError` with status 409, a missing file 404. `get_job_asset`
+retries its API request like other reads; `download_job_asset` streams to a
+temporary file, replaces the destination only when complete, and is not retried.
+
+## File downloads
+
+Use files when you need the point clouds, camera poses or a portable copy of
+the analytics tables. For trees, poles and spans as data, read records as
+described above.
 
 Everything operational that can be downloaded from the Kanopy platform is
 available through the API and this SDK. A complete job package contains the
@@ -215,8 +383,8 @@ A frame that cannot be fetched is left out with a warning.
 
 For a small project, `download_project_folder` streams a complete project ZIP
 directly. For large projects, the async helper creates or reuses a background
-export, polls it, and downloads the resulting presigned archive without sending
-the API credential to object storage:
+export of the file package, polls it, and downloads the resulting presigned
+archive without sending the API credential to object storage:
 
 ```python
 kanopy.download_project_export(
@@ -247,6 +415,10 @@ scan, the iterator helpers handle keyset cursors automatically:
 for job in kanopy.iter_jobs(limit=100):
     print(job["id"], job["status"])
 ```
+
+`iter_projects`, `iter_project_trees`, `iter_project_poles` and
+`iter_project_spans` work the same way; see *Read results as records* for the
+inventory iterators.
 
 Pass `cursor=""` directly when you need page boundaries or pagination
 metadata, then use `page.next_cursor`:
