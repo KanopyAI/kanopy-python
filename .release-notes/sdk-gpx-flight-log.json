@@ -1,0 +1,33 @@
+{
+  "id": "sdk-gpx-flight-log",
+  "type": "added",
+  "summary": "The Python SDK lets drone uploads send GPX flight logs (.gpx) in addition to .csv and .txt logs.",
+  "audience": "Python SDK integrations that upload drone video with a GPS flight log.",
+  "customer_action": "None for existing integrations. To send a GPX flight log, upgrade once kanopy-ai 0.11.0 is published and confirm that the API environment you use accepts GPX.",
+  "api": {
+    "impact": "compatible",
+    "assessment": "The client-side check that upload, upload_multipart and upload_large run for capture_device=\"drone\" now accepts flight logs whose file name ends in .gpx, in any letter case, alongside .csv and .txt, in both the metadata and metadata_files arguments. The two ValueError messages now name all three formats: \"drone uploads require a .csv, .txt or .gpx flight log\" and \"drone flight logs must use .csv, .txt or .gpx; unsupported: ...\"; integrations that match the earlier wording exactly need to update the match. The exported FLIGHT_LOG_SUFFIXES set gains \".gpx\". The SDK checks the file name only and does not read the log: the server decides whether a GPX file is usable, and expects track points (trkpt) that carry a time. No method signature, request field, endpoint, authentication, permission, retry, pagination or download behavior changes, and uploads without a declared capture_device are still not checked by the client. Any other extension, including .srt, is still refused before a request is sent. The server must accept GPX for such an upload to succeed: an API environment that does not yet accept it answers HTTP 400 naming the unsupported file, raised as KanopyError. Because the flight log travels with the upload request, or with the completion request of a large upload, that refusal arrives after the video has been transferred, where the SDK previously refused a .gpx log before sending anything. The README lists the three formats and this condition. No dependencies or supported Python versions change. Bumps the package version from 0.10.0 to 0.11.0.",
+    "endpoints": [
+      "POST /api/v1/upload",
+      "POST /api/v1/upload/complete-presigned-multipart"
+    ]
+  },
+  "availability": "coordinated",
+  "rollout": "Takes effect for an integration only after kanopy-ai 0.11.0 is published through the reviewed release workflow and the integration upgrades, and only against an API environment where the platform change that accepts GPX flight logs is deployed. That platform change is not yet merged or deployed, and this package version is not published. Merging source and passing tests do not establish package availability. If the package is published first, a GPX upload is refused by the server with HTTP 400 after the video transfer; no other upload is affected. Unit tests simulate API responses; no upload of a GPX log to a live environment was verified.",
+  "data_effect": "No stored data, job results or processing outputs change and no rerun is required. A drone job uploaded with a GPX flight log takes its GPS track from that log once the server accepts the format. A refused upload is handled exactly as other refused uploads are today; this change adds no stored state.",
+  "dependencies": [
+    "Reviewed publication of kanopy-ai 0.11.0.",
+    "The platform change that accepts GPX flight logs must be deployed in the API environment an integration uses."
+  ],
+  "notice_url": "",
+  "notice_date": "",
+  "effective_date": "",
+  "developer_notice": {
+    "publish": true,
+    "reason": "Integrators need to know that the SDK no longer refuses GPX flight logs and that the server must accept the format for the upload to succeed.",
+    "summary": "Python SDK 0.11.0 lets drone uploads send GPX flight logs (.gpx) in addition to .csv and .txt.",
+    "action": "No action for existing integrations. To send GPX, upgrade once published and pass the .gpx file as metadata or in metadata_files with capture_device=\"drone\". The log must contain track points with a time.",
+    "availability": "Available after kanopy-ai 0.11.0 is published, the integration upgrades and the API environment accepts GPX flight logs. Until the environment accepts it, a GPX upload is refused with HTTP 400 after the video transfer.",
+    "data_effect": "No existing data changes or processing reruns. A drone job uploaded with a GPX flight log is georeferenced from that log."
+  }
+}

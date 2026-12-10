@@ -203,7 +203,7 @@ def test_upload_validates_declared_capture_device_sidecars() -> None:
     with Kanopy(
         "key", transport=httpx.MockTransport(lambda request: httpx.Response(500))
     ) as client:
-        with pytest.raises(ValueError, match="require a .csv or .txt"):
+        with pytest.raises(ValueError, match=r"require a \.csv, \.txt or \.gpx"):
             client.upload(video, capture_device="drone")
         with pytest.raises(ValueError, match="unsupported: flight.srt"):
             client.upload(video, metadata=srt, capture_device="drone")
@@ -632,6 +632,49 @@ def test_large_upload_sends_ordered_parts_and_queues_job(tmp_path) -> None:
     assert not any(request.url.path.endswith("/submit") for request in api_requests)
 
 
+@pytest.mark.parametrize("log_name", ["flight.gpx", "FLIGHT.GPX", "Flight.Gpx"])
+def test_drone_upload_accepts_gpx_flight_log(log_name: str) -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if request.url.path == "/api/v1/jobs":
+            return httpx.Response(201, json={"id": "job-1", "status": "uploading"})
+        return httpx.Response(201, json={"job_id": "job-1", "status": "pending"})
+
+    video = io.BytesIO(b"video")
+    video.name = "flight.mp4"
+    track = io.BytesIO(b"<gpx></gpx>")
+    track.name = log_name
+
+    with Kanopy("key", transport=httpx.MockTransport(handler)) as client:
+        result = client.upload(
+            video,
+            metadata=track,
+            capture_device="drone",
+            project_id="project-1",
+            title="GPX flight",
+            upload_request_id="flight-gpx-1",
+        )
+
+    assert result == {"job_id": "job-1", "status": "pending"}
+    assert f'filename="{log_name}"'.encode() in requests[-1].content
+
+    # The same check guards direct-to-storage uploads and extra log files.
+    Kanopy._validate_upload_sidecars(
+        capture_device="drone", metadata=None, metadata_files=[log_name]
+    )
+    with pytest.raises(
+        ValueError,
+        match=r"must use \.csv, \.txt or \.gpx; unsupported: flight\.srt",
+    ):
+        Kanopy._validate_upload_sidecars(
+            capture_device="drone",
+            metadata=log_name,
+            metadata_files=["flight.srt"],
+        )
+
+
 def test_large_drone_upload_requires_supported_flight_log(tmp_path) -> None:
     video = tmp_path / "flight.mp4"
     video.write_bytes(b"video")
@@ -641,7 +684,7 @@ def test_large_drone_upload_requires_supported_flight_log(tmp_path) -> None:
     with Kanopy(
         "key", transport=httpx.MockTransport(lambda request: httpx.Response(500))
     ) as client:
-        with pytest.raises(ValueError, match="require a .csv or .txt"):
+        with pytest.raises(ValueError, match=r"require a \.csv, \.txt or \.gpx"):
             client.upload_large(video, capture_device="drone")
         with pytest.raises(ValueError, match="unsupported: flight.srt"):
             client.upload_large(video, metadata=srt, capture_device="drone")

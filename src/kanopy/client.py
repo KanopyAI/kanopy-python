@@ -43,7 +43,7 @@ RETRYABLE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 JsonObject = dict[str, Any]
 ProgressCallback = Callable[[int, int], None]
 VALID_CAPTURE_DEVICES = frozenset({"drone", "action_cam", "phone"})
-FLIGHT_LOG_SUFFIXES = frozenset({".csv", ".txt"})
+FLIGHT_LOG_SUFFIXES = frozenset({".csv", ".txt", ".gpx"})
 # Frame ``imagePath`` links use the public job asset operation
 # (GET /jobs/{job_id}/asset/{asset_path}), usually via its legacy /api alias.
 JOB_ASSET_PATH = re.compile(r"/api(?:/v1)?/jobs/[^/]+/asset/.+")
@@ -871,7 +871,7 @@ class Kanopy:
 
         ``job_options`` maps to the remaining public multipart-init fields,
         including circuit, voltage, and clearance settings. Declared drone
-        uploads require a CSV/TXT flight log. Untrimmed drone and action-camera
+        uploads require a CSV, TXT or GPX flight log. Untrimmed drone and action-camera
         uploads request background server preparation by default; pass
         ``server_side_upload_prep=False`` to retain synchronous finalization.
         """
@@ -1104,7 +1104,7 @@ class Kanopy:
 
         sidecars = ([metadata] if metadata is not None else []) + list(metadata_files)
         if capture_device == "drone" and not sidecars:
-            raise ValueError("drone uploads require a .csv or .txt flight log")
+            raise ValueError("drone uploads require a .csv, .txt or .gpx flight log")
         if capture_device == "drone":
             unsupported = [
                 cls._upload_name(item)
@@ -1114,7 +1114,7 @@ class Kanopy:
             ]
             if unsupported:
                 raise ValueError(
-                    "drone flight logs must use .csv or .txt; unsupported: "
+                    "drone flight logs must use .csv, .txt or .gpx; unsupported: "
                     + ", ".join(unsupported)
                 )
 
