@@ -1,0 +1,37 @@
+{
+  "id": "sdk-record-read-helpers",
+  "type": "added",
+  "summary": "The Python SDK can read every tree, pole and span of a job or project as records, request the whole-project inventory export, and fetch a single evidence frame, without hand-written HTTP calls.",
+  "audience": "Python SDK integrations that load trees, poles and spans into their own systems or show evidence imagery.",
+  "customer_action": "After kanopy-ai 0.10.0 is published, upgrade to use the new methods. Existing integrations need no changes.",
+  "api": {
+    "impact": "compatible",
+    "assessment": "Adds iter_project_trees, iter_project_poles and iter_project_spans(project_id, *, job_id=None, limit=..., **filters). Each yields every record of the existing collection reads and defaults to the largest page the API accepts (500 trees or poles, 1,000 spans); a limit outside 1..maximum, or a paging argument (skip, cursor, skip_count, count_only, and sort or sort_dir for trees and poles) raises before any request. Trees and poles are paged by cursor from the X-Next-Cursor response header; spans are paged by skip with skip_count on later pages, because the span collection does not always answer with a cursor. On HTTP 413 the same position is requested again with half the limit, the smaller limit is kept, and the error is raised once a single record is refused. On HTTP 409 with code bulk_inventory_page_changed the same page is read again after the Retry-After wait, at most five times in a row; these re-reads and their waits happen whatever max_retries is, including zero. HTTP 429 and 503 keep the existing GET retry policy and max_retries budget; when it is spent the error is raised and the read ends. A read never restarts from the first page. Project-wide reads (no job_id) count toward the organization's existing whole-project paging allowance like any other client. create_project_export gains keyword-only format and fields; with neither, the request is byte-for-byte the previous one. fields is accepted only with format=\"inventory-json\" and may be a comma-separated string or a list; an invalid combination raises locally so it does not spend one of the key's hourly export requests. download_project_export passes format and fields through and still fetches the finished file from its signed link without the API key or organization header. poll_interval on wait_for_project_export and download_project_export now defaults to None: a file package is still polled every 2 seconds, an inventory export every 10 seconds; an explicit value is used unchanged. Adds get_job_asset(image_path) returning bytes and download_job_asset(image_path, destination) writing a file atomically. Both take a frame's imagePath and apply the rule the PDF reports already use: the API key and organization header go only to the job asset operation on the configured API scheme, host and port; a redirect to storage, and any other link, is fetched without them. get_job_asset uses the GET retry policy for its API request; download_job_asset is a streamed download and is not retried. Failures raise KanopyError (404 missing, 409 cold storage, redirect without a Location header, storage error status). Asset reads need resources:read and job data download access, count toward rate limits and usage like other reads, and no permission is expanded. Existing list_project_trees, list_project_poles, list_project_spans, download_project_table, reports and uploads are unchanged. The bundled public contract snapshot is refreshed from the current API definition (export format and fields options, an asset redirect option, a job list filter, a tree list option and the documented inventory refusal responses); it is test data, not installed with the package. The README now presents record reads first, then the inventory export, evidence frames and file downloads. No dependencies or supported Python versions change. Bumps the package version from 0.9.0 to 0.10.0.",
+    "endpoints": [
+      "GET /api/v1/projects/{project_id}/trees",
+      "GET /api/v1/projects/{project_id}/poles",
+      "GET /api/v1/projects/{project_id}/spans",
+      "POST /api/v1/projects/{project_id}/exports",
+      "GET /api/v1/projects/{project_id}/exports/{export_id}",
+      "GET /api/v1/jobs/{job_id}/asset/{asset_path}"
+    ]
+  },
+  "availability": "coordinated",
+  "rollout": "Takes effect for an integration only after kanopy-ai 0.10.0 is published through the reviewed release workflow and the integration upgrades. Merging source and passing tests do not establish package availability. The helpers call existing public API operations and need no server change or feature flag; the behavior they rely on was read from the API source on 2026-12-10 and exercised here with unit tests against a simulated API only, not against a live environment.",
+  "data_effect": "No stored data, job results or processing outputs change and no rerun is required. Reading records or frames changes nothing. Requesting an inventory export creates or reuses a background export under the existing per-key hourly limit and is recorded as a data download like any export request.",
+  "dependencies": [
+    "Reviewed publication of kanopy-ai 0.10.0.",
+    "The API environment an integration uses must offer the inventory-json export format and cursor paging on the tree and pole collections."
+  ],
+  "notice_url": "",
+  "notice_date": "",
+  "effective_date": "",
+  "developer_notice": {
+    "publish": true,
+    "reason": "Integrators need the new record-read, inventory export and evidence frame methods documented before adopting the SDK release.",
+    "summary": "Python SDK 0.10.0 adds iterators that read every tree, pole and span of a job or project, support for the whole-project inventory export, and methods that fetch one evidence frame.",
+    "action": "Upgrade once published. Replace hand-written paging loops with iter_project_trees, iter_project_poles and iter_project_spans, request whole-project loads with download_project_export(format=\"inventory-json\"), and fetch frames with get_job_asset or download_job_asset. Existing integrations keep working unchanged.",
+    "availability": "Available after kanopy-ai 0.10.0 is published and the integration upgrades.",
+    "data_effect": "No existing data changes or processing reruns. An inventory export is built only when explicitly requested."
+  }
+}

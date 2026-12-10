@@ -1868,6 +1868,210 @@
         "title": "FlightLogInspectionResponse",
         "type": "object"
       },
+      "GpsQualitySummary": {
+        "properties": {
+          "coverage_fraction": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coverage Fraction"
+          },
+          "covered_distance_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Covered Distance M"
+          },
+          "covered_duration_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Covered Duration S"
+          },
+          "decision_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision Id"
+          },
+          "georeferencing_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Georeferencing Status"
+          },
+          "metric_accuracy_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metric Accuracy M"
+          },
+          "metric_accuracy_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metric Accuracy Pct"
+          },
+          "metric_scope": {
+            "default": "unavailable",
+            "enum": [
+              "job",
+              "partial",
+              "unavailable"
+            ],
+            "title": "Metric Scope",
+            "type": "string"
+          },
+          "mileage_status": {
+            "default": "unavailable",
+            "enum": [
+              "available",
+              "unavailable"
+            ],
+            "title": "Mileage Status",
+            "type": "string"
+          },
+          "motion_validation_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "pending",
+                  "validated",
+                  "unusable"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motion Validation Status"
+          },
+          "policy_version": {
+            "title": "Policy Version",
+            "type": "string"
+          },
+          "quality_level": {
+            "anyOf": [
+              {
+                "enum": [
+                  "standard",
+                  "reduced"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quality Level"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "recording_duration_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recording Duration S"
+          },
+          "scale_support": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Scale Support",
+            "type": "array"
+          },
+          "schema_version": {
+            "default": 1,
+            "title": "Schema Version",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "accepted",
+              "partial",
+              "ambiguous",
+              "unusable"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "strict_coverage_fraction": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Strict Coverage Fraction"
+          },
+          "strict_covered_duration_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Strict Covered Duration S"
+          }
+        },
+        "required": [
+          "policy_version",
+          "status"
+        ],
+        "title": "GpsQualitySummary",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -2143,6 +2347,30 @@
             ],
             "default": null,
             "title": "Flight State Abbr"
+          },
+          "gps_quality": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GpsQualitySummary"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "gps_recovery": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Gps Recovery"
           },
           "has_reconstruction_video": {
             "default": false,
@@ -2769,6 +2997,11 @@
           "slug": {
             "title": "Slug",
             "type": "string"
+          },
+          "sso_device_sign_in_enabled": {
+            "default": true,
+            "title": "Sso Device Sign In Enabled",
+            "type": "boolean"
           }
         },
         "required": [
@@ -2904,6 +3137,31 @@
         "title": "OrganizationMemberUpdate",
         "type": "object"
       },
+      "PoleAnalysisTarget": {
+        "properties": {
+          "observation_id": {
+            "format": "uuid",
+            "title": "Observation Id",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "not_run",
+              "needs_refresh",
+              "current",
+              "in_progress"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "observation_id",
+          "state"
+        ],
+        "title": "PoleAnalysisTarget",
+        "type": "object"
+      },
       "PoleHeightResumeRequest": {
         "description": "Reference scale used to resume raw footage that has no GPS telemetry.",
         "properties": {
@@ -2917,6 +3175,61 @@
           "pole_height_m"
         ],
         "title": "PoleHeightResumeRequest",
+        "type": "object"
+      },
+      "PoleLeanMeasurement": {
+        "properties": {
+          "axis": {
+            "const": "cross_corridor",
+            "default": "cross_corridor",
+            "title": "Axis",
+            "type": "string"
+          },
+          "confidence": {
+            "enum": [
+              "high",
+              "medium"
+            ],
+            "title": "Confidence",
+            "type": "string"
+          },
+          "degrees": {
+            "title": "Degrees",
+            "type": "number"
+          },
+          "grade": {
+            "title": "Grade",
+            "type": "string"
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
+          "observation_id": {
+            "title": "Observation Id",
+            "type": "string"
+          },
+          "offset_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offset M"
+          }
+        },
+        "required": [
+          "observation_id",
+          "job_id",
+          "degrees",
+          "offset_m",
+          "confidence",
+          "grade"
+        ],
+        "title": "PoleLeanMeasurement",
         "type": "object"
       },
       "PoleListResponse": {
@@ -3084,6 +3397,16 @@
               }
             ],
             "title": "Chunk Index"
+          },
+          "cross_corridor_lean": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PoleLeanMeasurement"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "effective_analysis_id": {
             "anyOf": [
@@ -3314,6 +3637,13 @@
             "title": "Ai Analyses",
             "type": "array"
           },
+          "ai_analysis_targets_by_job_instance": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/PoleAnalysisTarget"
+            },
+            "title": "Ai Analysis Targets By Job Instance",
+            "type": "object"
+          },
           "all_frames": {
             "items": {
               "additionalProperties": true,
@@ -3539,6 +3869,13 @@
               }
             ],
             "title": "Latitude"
+          },
+          "lean_measurements": {
+            "items": {
+              "$ref": "#/components/schemas/PoleLeanMeasurement"
+            },
+            "title": "Lean Measurements",
+            "type": "array"
           },
           "longitude": {
             "anyOf": [
@@ -4182,6 +4519,11 @@
             ],
             "title": "Filename"
           },
+          "format": {
+            "default": "package",
+            "title": "Format",
+            "type": "string"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -4266,6 +4608,15 @@
               }
             ],
             "title": "Archived At"
+          },
+          "cleanup_classify_scope": {
+            "default": "all",
+            "enum": [
+              "all",
+              "uncertain"
+            ],
+            "title": "Cleanup Classify Scope",
+            "type": "string"
           },
           "clearance_priority_basis": {
             "default": "radial",
@@ -4382,6 +4733,11 @@
             ],
             "title": "Pruning Removal Fraction"
           },
+          "read_only": {
+            "default": false,
+            "title": "Read Only",
+            "type": "boolean"
+          },
           "removal_risk_threshold": {
             "anyOf": [
               {
@@ -4422,6 +4778,21 @@
       },
       "ProjectUpdate": {
         "properties": {
+          "cleanup_classify_scope": {
+            "anyOf": [
+              {
+                "enum": [
+                  "all",
+                  "uncertain"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cleanup Classify Scope"
+          },
           "clearance_priority_basis": {
             "anyOf": [
               {
@@ -8356,6 +8727,18 @@
             }
           },
           {
+            "description": "List only unfinished or failed transfers, including uploads hidden from the video library. Overrides library_only.",
+            "in": "query",
+            "name": "unfinished_uploads_only",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "List only unfinished or failed transfers, including uploads hidden from the video library. Overrides library_only.",
+              "title": "Unfinished Uploads Only",
+              "type": "boolean"
+            }
+          },
+          {
             "description": "Target organization. Defaults to the key owner's organization. Must be currently accessible and within the key's organization scope; must match resource/path targets.",
             "in": "header",
             "name": "X-Kanopy-Organization-Id",
@@ -8710,7 +9093,7 @@
     },
     "/jobs/{job_id}/asset/{asset_path}": {
       "get": {
-        "description": "Fetch a file using the asset URL returned in a tree or pole frame's `imagePath`, or a known job-relative path such as `frames_for_reconstruction/frame_000722.jpg`, `video.mp4` or a file under `segmentation/`. This endpoint serves individual files, not directory listings. The legacy `/api/jobs/{job_id}/asset/...` URLs and `/api/v1/jobs/{job_id}/asset/...` both accept an API key in the `Authorization: Bearer` header with `resources:read`.\n\nThe key must have access to the job's organization. Generated results must be published; upload previews and the original input video can be read before publication. Follow 302 redirects for S3 downloads, or use `proxy=true` to stream bytes through the API. Files in cold storage return 409; unavailable files return 404.",
+        "description": "Fetch a file using the asset URL returned in a tree or pole frame's `imagePath`, or the job-relative path of the job's evidence and media: a frame such as `frames_for_reconstruction/frame_000722.jpg`, the source video (for example `video.mp4`), `preview.mp4` or `thumbnail.jpg`. Point clouds and tables are listed and downloaded through the job outputs endpoints. Other job-relative paths are not part of this API: files that are not job results return 404, and any other path may stop being served. This endpoint serves individual files, not directory listings. The legacy `/api/jobs/{job_id}/asset/...` URLs and `/api/v1/jobs/{job_id}/asset/...` both accept an API key in the `Authorization: Bearer` header with `resources:read`.\n\nThe key must have access to the job's organization. Generated results must be published; upload previews and the original input video can be read before publication. Follow 302 redirects for S3 downloads, or use `proxy=true` to stream bytes through the API. Files in cold storage return 409; unavailable files return 404.",
         "operationId": "get_job_asset",
         "parameters": [
           {
@@ -8747,6 +9130,18 @@
               "default": false,
               "description": "Stream S3 bytes through the API instead of redirecting.",
               "title": "Proxy",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "API keys only: answer frame images under `frames_for_reconstruction/`, `preview.mp4` and `thumbnail.jpg` with a 302 to a short-lived presigned download URL whenever the file is available in object storage, instead of streaming it through the API. Follow the redirect without sending your API key. Requests whose `User-Agent` identifies Kanopy Python SDK 0.3.0 or later (`kanopy-ai-python/0.3.0`) get this without the flag only when automatic API-key media redirects are enabled (disabled by default). Ignored when `proxy=true`; other files are served as without it.",
+            "in": "query",
+            "name": "redirect",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "API keys only: answer frame images under `frames_for_reconstruction/`, `preview.mp4` and `thumbnail.jpg` with a 302 to a short-lived presigned download URL whenever the file is available in object storage, instead of streaming it through the API. Follow the redirect without sending your API key. Requests whose `User-Agent` identifies Kanopy Python SDK 0.3.0 or later (`kanopy-ai-python/0.3.0`) get this without the flag only when automatic API-key media redirects are enabled (disabled by default). Ignored when `proxy=true`; other files are served as without it.",
+              "title": "Redirect",
               "type": "boolean"
             }
           },
@@ -8798,7 +9193,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Download a job evidence frame, video or segmentation file",
+        "summary": "Download a job evidence frame or video",
         "tags": [
           "jobs"
         ]
@@ -9874,7 +10269,7 @@
     },
     "/projects/{project_id}/exports": {
       "post": {
-        "description": "Start (or reuse) an async customer-facing project download build.\n\nReturns immediately with an export row to poll via GET /exports/{id}.\nA completed export with the same content fingerprint is reused so repeat\ndownloads don't rebuild the archive; any data change (job edit, publish,\nnew job) changes the fingerprint and forces a fresh build.",
+        "description": "Start (or reuse) an async customer-facing project download build.\n\nReturns immediately with an export row to poll via GET /exports/{id}.\nA completed export with the same content fingerprint is reused so repeat\ndownloads don't rebuild the archive; any data change (job edit, publish,\nnew job) changes the fingerprint and forces a fresh build. A completed\ninventory-json export is reused for at most one hour.",
         "operationId": "create_project_export",
         "parameters": [
           {
@@ -9917,6 +10312,40 @@
                 }
               ],
               "title": "Point Cloud Epsg"
+            }
+          },
+          {
+            "description": "package (default): per-job folders with point clouds, cameras and CSV analytics. inventory-json: every tree, pole and span as JSON Lines, in the same shape as the collection API for an API key.",
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "package",
+              "description": "package (default): per-job folders with point clouds, cameras and CSV analytics. inventory-json: every tree, pole and span as JSON Lines, in the same shape as the collection API for an API key.",
+              "enum": [
+                "package",
+                "inventory-json"
+              ],
+              "title": "Format",
+              "type": "string"
+            }
+          },
+          {
+            "description": "inventory-json only. Comma-separated field groups: observations, observation_frames, frames, all_frames, veg_analyses, camera_poses; 'compact' for none. Omit for all.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "inventory-json only. Comma-separated field groups: observations, observation_frames, frames, all_frames, veg_analyses, camera_poses; 'compact' for none. Omit for all.",
+              "title": "Fields"
             }
           },
           {
@@ -10855,6 +11284,12 @@
             },
             "description": "Successful Response"
           },
+          "409": {
+            "description": "Page changed during bounded construction; retry the same page."
+          },
+          "413": {
+            "description": "Selected page expands too much data; narrow scope or reduce expansions/page size."
+          },
           "422": {
             "content": {
               "application/json": {
@@ -11050,6 +11485,12 @@
             },
             "description": "Successful Response"
           },
+          "409": {
+            "description": "Page changed during bounded construction; retry the same page."
+          },
+          "413": {
+            "description": "Selected page expands too much data; narrow scope or reduce expansions/page size."
+          },
           "422": {
             "content": {
               "application/json": {
@@ -11108,6 +11549,18 @@
               ],
               "description": "Filter observations to a single job",
               "title": "Job Id"
+            }
+          },
+          {
+            "description": "With job_id, include only trees owned by that job's current assessment",
+            "in": "query",
+            "name": "assessment_job_only",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "With job_id, include only trees owned by that job's current assessment",
+              "title": "Assessment Job Only",
+              "type": "boolean"
             }
           },
           {
@@ -11380,6 +11833,12 @@
               }
             },
             "description": "Successful Response"
+          },
+          "409": {
+            "description": "Page changed during bounded construction; retry the same page."
+          },
+          "413": {
+            "description": "Selected page expands too much data; narrow scope or reduce expansions/page size."
           },
           "422": {
             "content": {
