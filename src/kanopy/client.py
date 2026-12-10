@@ -1655,7 +1655,7 @@ class Kanopy:
         with self._upload_client.stream(
             "GET", url, follow_redirects=follow_redirects
         ) as response:
-            if response.is_error:
+            if not response.is_success:
                 response.read()
                 raise KanopyError(
                     f"Export storage returned HTTP {response.status_code}",

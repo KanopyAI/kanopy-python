@@ -592,6 +592,28 @@ def test_job_asset_storage_failure_raises(tmp_path) -> None:
     assert not (tmp_path / "frame.jpg").exists()
 
 
+@pytest.mark.parametrize("status", [301, 302, 303, 304, 307, 308])
+@pytest.mark.parametrize("image_path", [SIGNED_URL, FRAME_PATH])
+def test_job_asset_storage_redirect_preserves_existing_file(
+    tmp_path, status, image_path
+) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(302, headers={"Location": SIGNED_URL})
+
+    def storage(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(status, content=b"not an image")
+
+    destination = tmp_path / "frame.jpg"
+    destination.write_bytes(b"saved image")
+
+    with _client(handler, storage) as client, pytest.raises(KanopyError) as error:
+        client.download_job_asset(image_path, destination)
+
+    assert error.value.status_code == status
+    assert destination.read_bytes() == b"saved image"
+    assert list(tmp_path.iterdir()) == [destination]
+
+
 @pytest.mark.parametrize("redirected", [False, True])
 def test_download_job_asset_writes_the_frame(tmp_path, redirected) -> None:
     api_requests: list[httpx.Request] = []
