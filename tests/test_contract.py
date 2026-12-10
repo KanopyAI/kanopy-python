@@ -44,3 +44,26 @@ def test_report_imagery_uses_reviewed_job_asset_operation() -> None:
     # Versioned mount and the legacy /api alias that frame imagePath uses.
     assert JOB_ASSET_PATH.fullmatch(schema["servers"][0]["url"] + frame)
     assert JOB_ASSET_PATH.fullmatch("/api" + frame)
+
+
+def test_inventory_iterators_match_the_reviewed_collection_contract() -> None:
+    from kanopy.client import INVENTORY_PAGE_LIMITS
+
+    schema = _contract()
+    for kind, largest_page in INVENTORY_PAGE_LIMITS.items():
+        operation = schema["paths"][f"/projects/{{project_id}}/{kind}"]["get"]
+        parameters = {item["name"]: item for item in operation["parameters"]}
+        assert parameters["limit"]["schema"]["maximum"] == largest_page, kind
+        # What the iterators send, and the refusals they act on.
+        assert {"job_id", "cursor", "skip", "skip_count"} <= set(parameters), kind
+        assert {"409", "413", "429", "503"} <= set(operation["responses"]), kind
+
+
+def test_inventory_export_options_exist_in_reviewed_public_contract() -> None:
+    from kanopy.client import INVENTORY_EXPORT_FORMAT
+
+    schema = _contract()
+    operation = schema["paths"]["/projects/{project_id}/exports"]["post"]
+    parameters = {item["name"]: item for item in operation["parameters"]}
+    assert INVENTORY_EXPORT_FORMAT in parameters["format"]["schema"]["enum"]
+    assert parameters["fields"]["in"] == "query"
