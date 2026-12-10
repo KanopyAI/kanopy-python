@@ -124,13 +124,17 @@ a large video:
 
 | Capture device | Video | GPS/metadata contract |
 | --- | --- | --- |
-| `drone` | Original inspection video | One or more `.csv` or `.txt` flight logs are required. Encrypted DJI `.txt` logs are converted server-side. |
+| `drone` | Original inspection video | One or more `.csv`, `.txt` or `.gpx` flight logs are required. Encrypted DJI `.txt` logs are converted server-side. A `.gpx` log must contain track points (`<trkpt>`) with a time. |
 | `action_cam` | Original GoPro/action-camera MP4 | A separate flight log is optional. Kanopy can extract embedded GoPro GPMF GPS; do not transcode the source before upload. |
 | `phone` | Original phone video | GPS is optional; provide canonical `gps_track.json` when georeferencing is required. |
 
 For multiple drone logs, pass `metadata_files=[...]`. A canonical GPS track can
 be supplied with `gps_track="gps_track.json"`. `.srt` subtitle files are not a
 supported flight-log input.
+
+GPX flight logs need `kanopy-ai` 0.11.0 or later and an API environment that
+accepts GPX. An environment that does not yet accept it answers HTTP 400 after
+the video has been transferred.
 
 Omitting `capture_device` remains supported for compatibility with older SDK
 integrations, but it skips client-side combination validation and does not opt
