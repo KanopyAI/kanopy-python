@@ -39,14 +39,14 @@ jobs:
     - uses: useblacksmith/checkout@25227e61ff9dafe400e22fa487b673eac4e4409a
       with:
         repository: KanopyAI/kanopy-autofix
-        ref: 497fe9cde23a6feb2f1d7b87125b73b42b225eaf
+        ref: e6969565b4c64c80f8110e523f0e07e2bb4d5f43
         token: ${{ steps.engine-token.outputs.token || secrets.AUTOFIX_ENGINE_READ_TOKEN || secrets.REVIEW_FIXER_TOKEN
           }}
         path: engine
         persist-credentials: false
     - name: Check pins, profile and caller contract without executing caller code
       env:
-        ENGINE_SHA: 497fe9cde23a6feb2f1d7b87125b73b42b225eaf
+        ENGINE_SHA: e6969565b4c64c80f8110e523f0e07e2bb4d5f43
         POLICY_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       run: |
         python3 engine/scripts/validate_consumer.py --root control --engine engine --engine-sha "$ENGINE_SHA" --policy-sha "$POLICY_SHA"

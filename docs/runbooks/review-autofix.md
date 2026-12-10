@@ -173,10 +173,10 @@ keeps its policy in `.github/review-autofix.json` and an immutable engine commit
 Fix shared automation bugs and add their regression tests centrally; do not restore
 local controller copies or shared-core parity manifests.
 
-Private repositories call the pinned reusable workflow. The public Python SDK
+Private repositories call the reusable workflow at the engine's `stable` branch. The public Python SDK
 uses a generated bootstrap from the same job definition because GitHub cannot
-call a private reusable workflow from a public repository. It downloads the same
-pinned engine without publishing private engine bundles as artifacts.
+call a private reusable workflow from a public repository. It downloads its own
+pinned engine commit without publishing private engine bundles as artifacts.
 
 Engine checkout uses a read-only automation app token scoped to the engine
 repositories, falling back to `AUTOFIX_ENGINE_READ_TOKEN` and then
