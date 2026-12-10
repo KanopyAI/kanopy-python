@@ -48,6 +48,7 @@ jobs:
       matrix: ${{ steps.scan.outputs.matrix }}
       kind: ${{ steps.policy.outputs.kind }}
       bot_users: ${{ steps.policy.outputs.bot_users }}
+      engine_sha: ${{ steps.engine.outputs.sha }}
     steps:
     - name: Checkout trusted caller policy
       uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -70,18 +71,35 @@ jobs:
       if: steps.engine-token.outputs.token == ''
       run: echo '::warning title=Automation credential fallback::Engine checkout uses the legacy repository secret
         because the automation app token was unavailable.'
+    - name: Resolve engine commit
+      id: engine
+      env:
+        GH_TOKEN: ${{ github.token }}
+        ENGINE_SHA: e6969565b4c64c80f8110e523f0e07e2bb4d5f43
+      run: |
+        # A caller on the stable channel passes no commit. GitHub records the one it
+        # resolved for this run attempt; every later job of the run uses that commit.
+        if [ -z "$ENGINE_SHA" ]; then
+          ENGINE_SHA=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT" \
+            --jq '[.referenced_workflows[] | select(.path | startswith("KanopyAI/kanopy-autofix/.github/workflows/review-autofix.yml@")) | .sha] | unique | join(" ")')
+        fi
+        if ! [[ "$ENGINE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+          echo "::error title=Engine commit unresolved::Expected one engine commit for this run, found '$ENGINE_SHA'."
+          exit 1
+        fi
+        echo "sha=$ENGINE_SHA" >> "$GITHUB_OUTPUT"
     - name: Checkout pinned autofix engine
       uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       with:
         repository: KanopyAI/kanopy-autofix
-        ref: 497fe9cde23a6feb2f1d7b87125b73b42b225eaf
+        ref: ${{ steps.engine.outputs.sha }}
         token: ${{ steps.engine-token.outputs.token || secrets.AUTOFIX_ENGINE_READ_TOKEN || secrets.REVIEW_FIXER_TOKEN
           }}
         path: engine
         persist-credentials: false
     - name: Verify engine and policy pins
       env:
-        ENGINE_SHA: 497fe9cde23a6feb2f1d7b87125b73b42b225eaf
+        ENGINE_SHA: ${{ steps.engine.outputs.sha }}
         POLICY_SHA: ${{ github.workflow_sha }}
       run: python3 engine/scripts/validate_consumer.py --root control --engine engine --engine-sha "$ENGINE_SHA"
         --policy-sha "$POLICY_SHA"
@@ -152,7 +170,7 @@ jobs:
         pr: ${{ fromJSON(needs.discover.outputs.matrix) }}
     uses: ./.github/workflows/review-autofix-pr.yml
     with:
-      engine_sha: 497fe9cde23a6feb2f1d7b87125b73b42b225eaf
+      engine_sha: ${{ needs.discover.outputs.engine_sha }}
       policy_sha: ${{ github.workflow_sha }}
       pr_number: ${{ format('{0}', matrix.pr) }}
       kind: ${{ needs.discover.outputs.kind }}

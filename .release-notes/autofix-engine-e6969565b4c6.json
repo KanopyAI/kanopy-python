@@ -1,0 +1,27 @@
+{
+  "id": "autofix-engine-e6969565b4c6",
+  "type": "internal",
+  "summary": "Updates the shared review-autofix engine to e6969565b4c6.",
+  "audience": "Repository maintainers",
+  "customer_action": "None.",
+  "api": {
+    "impact": "none",
+    "assessment": "This PR updates only the pinned review automation engine and its generated caller workflows. With the new engine, the weekly engine update job can prepare its own update PR, because it now reads the release record rules from the release tooling this repository pins. Automatic review fixes behave as before. Application source, API requests, authentication, authorization, links, scopes, pagination, downloads, storage, flags and processing outputs are unchanged.",
+    "endpoints": []
+  },
+  "availability": "on_deploy",
+  "rollout": "The engine version applies to pull requests after this update merges into the default branch. No application deployment, infrastructure apply or SDK publication is implied.",
+  "data_effect": "Existing and newly processed results are unchanged. No rerun or data migration is required. Web, mobile web and native iOS behavior is unchanged; no TestFlight or App Store release is involved.",
+  "dependencies": [],
+  "notice_url": "",
+  "notice_date": "",
+  "effective_date": "",
+  "developer_notice": {
+    "publish": false,
+    "reason": "Internal review automation version update.",
+    "summary": "",
+    "action": "",
+    "availability": "",
+    "data_effect": ""
+  }
+}

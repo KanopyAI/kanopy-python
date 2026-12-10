@@ -32,7 +32,7 @@ jobs:
           app-id: ${{ vars.AUTOMATION_APP_ID }}
           private-key: ${{ secrets.AUTOMATION_APP_PRIVATE_KEY }}
           owner: KanopyAI
-          repositories: kanopy-autofix
+          repositories: kanopy-autofix,kanopy-release-engine
           permission-contents: read
       - name: Mint update PR token
         id: app-token
@@ -53,7 +53,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: KanopyAI/kanopy-autofix
-          ref: 497fe9cde23a6feb2f1d7b87125b73b42b225eaf
+          ref: e6969565b4c64c80f8110e523f0e07e2bb4d5f43
           token: ${{ steps.engine-token.outputs.token || secrets.AUTOFIX_ENGINE_READ_TOKEN || secrets.REVIEW_FIXER_TOKEN }}
           path: engine
           persist-credentials: false
@@ -65,6 +65,19 @@ jobs:
           token: ${{ steps.engine-token.outputs.token || secrets.AUTOFIX_ENGINE_READ_TOKEN || secrets.REVIEW_FIXER_TOKEN }}
           path: candidate
           fetch-depth: 0
+          persist-credentials: false
+      # The update PR carries an impact record stamped by the caller's release engine.
+      - name: Resolve pinned release engine
+        id: release-engine
+        run: python3 engine/scripts/release_engine_pin.py --root control
+      - name: Checkout pinned release engine
+        if: steps.release-engine.outputs.sha != ''
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: KanopyAI/kanopy-release-engine
+          ref: ${{ steps.release-engine.outputs.sha }}
+          token: ${{ steps.engine-token.outputs.token || secrets.AUTOFIX_ENGINE_READ_TOKEN || secrets.REVIEW_FIXER_TOKEN }}
+          path: release-engine
           persist-credentials: false
       - name: Open an update PR
         env:
