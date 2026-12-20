@@ -54,6 +54,73 @@ with Kanopy(api_key="kpy_live_...") as kanopy:
 The default base URL is `https://app.kanopy-ai.com/api/v1`. For staging or
 local development, pass `base_url=` when constructing `Kanopy`.
 
+## Connect a local MCP client
+
+Give an AI assistant read-only access to one organization's inspection data
+through the Model Context Protocol (MCP). For example, ask the assistant to
+summarize the North corridor project, rank five spans by critical tree count,
+and identify any gaps in survey coverage.
+
+Use Python 3.11 or later for the optional server. From a checkout of this
+repository, install it in a dedicated environment and print the interpreter path.
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install '.[mcp]'
+.venv/bin/python -c "import sys; print(sys.executable)"
+```
+
+For a published release that includes the server, install
+`'kanopy-ai[mcp]>=0.12.0'` in place of `'.[mcp]'`. The base SDK still
+supports Python 3.10 and does not install MCP.
+
+Configure a **local stdio server** in your MCP client. In clients that use
+`mcpServers`, replace the command below with the printed path.
+
+```json
+{
+  "mcpServers": {
+    "kanopy": {
+      "command": "/absolute/path/to/.venv/bin/python",
+      "args": ["-m", "kanopy.mcp"]
+    }
+  }
+}
+```
+
+Use the client's secret settings or a local launcher to pass these environment
+variables to the server process. Keep keys out of prompts and shared files.
+
+| Variable | Purpose |
+| --- | --- |
+| `KANOPY_API_KEY` | Required. Use a dedicated key restricted to the intended organization with only `resources:read`. |
+| `KANOPY_ORGANIZATION_ID` | Optional organization UUID. Set it for a supervised utility. If omitted, the server looks up the key's home organization at startup. |
+| `KANOPY_BASE_URL` | Optional trusted Kanopy API root. Defaults to `https://app.kanopy-ai.com/api/v1`. Use HTTPS ending in `/api/v1`. Plain HTTP is limited to loopback for development. |
+
+The server runs as the key's identity. A signed-in browser session does not
+supply permissions. Anyone with access to this server can read what its tools
+expose for that key, so keep it private and use a separate process for each
+organization. The API checks permissions on every request. Revoking access
+cannot remove results already sent to the client or its model provider.
+
+| Tool | What you can ask |
+| --- | --- |
+| `list_projects` | Which projects are visible, and are policy changes still being applied? |
+| `list_jobs`, `get_job_status` | Which survey jobs are in this project? Is a job still processing or already published? |
+| `summarize_inventory` | How many trees fall in each clearance band, how many poles are there by type, and how much line was surveyed? |
+| `query_trees`, `query_poles`, `query_spans` | Which assets match a filter or rank highest by a metric such as risk score or encroaching tree count? |
+
+Start with `list_projects` and use its IDs. Page sizes default to 10 and are
+capped at 50. Continue with the same filters and `skip=next_skip` until
+`next_skip` is null. A job filter selects observed assets. Assessments can come
+from a different job, and overlapping job totals can double-count assets.
+For a project summary omit `job_id`. The summary uses three live reads, so
+data may change between calls. Check `totals.complete` and
+`unsynced_job_count` before interpreting span metrics or rankings.
+
+The server exposes no upload, export, user management or other write tools.
+It opens no listening port and does not retry failed API requests.
+
 ## Large video uploads
 
 Use `upload_large` for production inspection footage. It creates an idempotent

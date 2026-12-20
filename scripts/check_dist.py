@@ -13,6 +13,7 @@ REQUIRED_WHEEL_FILES = {
     "kanopy/__init__.py",
     "kanopy/client.py",
     "kanopy/errors.py",
+    "kanopy/mcp.py",
     "kanopy/models.py",
     "kanopy/py.typed",
 }
