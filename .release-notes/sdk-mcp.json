@@ -1,0 +1,38 @@
+{
+  "id": "sdk-mcp",
+  "type": "added",
+  "summary": "The Python SDK adds an optional local MCP server for read-only project, job and inspection queries.",
+  "audience": "Developers and inspection teams connecting a local Model Context Protocol client to Kanopy.",
+  "customer_action": "Existing integrations need no changes. To use the server, install the mcp extra on Python 3.11 or later, configure a dedicated read-only key and select the intended organization.",
+  "api": {
+    "impact": "compatible",
+    "assessment": "SDK 0.12.0 adds python -m kanopy.mcp as an optional local stdio server. The mcp extra installs the server dependencies on Python 3.11 or later. The base installation retains Python 3.10 support, dependencies, method signatures, authentication, retries, error handling, pagination, upload and download behavior. No public HTTP API changes. The seven tools use existing GET endpoints, an API key supplied by the host and one fixed organization per process. If KANOPY_ORGANIZATION_ID is absent, the server resolves the key's home organization with GET /auth/me. Subsequent reads include the organization header and remain subject to current key scopes and access grants. The server uses the SDK API root or a configured HTTPS root, permitting HTTP on loopback for development. There is no listening port. Requests have no automatic retries. Each page defaults to 10 and allows at most 50 items with an offset for continuation. Summaries use three reads and report span coverage where available. Tools return selected inspection fields and sanitized errors, and do not expose raw API responses, writes, file transfers or membership operations.",
+    "endpoints": [
+      "GET /api/v1/auth/me",
+      "GET /api/v1/projects",
+      "GET /api/v1/jobs",
+      "GET /api/v1/jobs/{job_id}",
+      "GET /api/v1/projects/{project_id}/trees",
+      "GET /api/v1/projects/{project_id}/poles",
+      "GET /api/v1/projects/{project_id}/spans"
+    ]
+  },
+  "availability": "coordinated",
+  "rollout": "Package installation requires reviewed publication of kanopy-ai 0.12.0 and explicit installation of the mcp extra. This assessment does not establish publication. No backend migration, hosted MCP deployment or feature flag is required. The local server was tested against synthetic inspection data, with no production account access.",
+  "data_effect": "Reads do not change inspection data or processing results. No migration or rerun is needed. Requests consume API capacity. The server does not persist results, but the client and its model provider may receive and retain the returned inspection data even after access is revoked.",
+  "dependencies": [
+    "Reviewed publication of kanopy-ai 0.12.0 with the mcp extra.",
+    "Python 3.11 or later, a local stdio MCP client and a Kanopy API key with resources:read and access to the selected organization."
+  ],
+  "notice_url": "",
+  "notice_date": "",
+  "effective_date": "",
+  "developer_notice": {
+    "publish": true,
+    "reason": "Integrators need setup instructions, supported Python versions and details about the identity and data exposed to their client.",
+    "summary": "The optional Kanopy MCP server lets a local AI assistant list projects, check jobs, summarize inventories and query trees, poles and spans.",
+    "action": "No action for existing integrations. To opt in, install kanopy-ai[mcp] with Python 3.11 or later, configure python -m kanopy.mcp in a local stdio client and pass KANOPY_API_KEY through its secret settings. Grant only resources:read. Set KANOPY_ORGANIZATION_ID for a supervised utility or omit it for the key's home organization.",
+    "availability": "Requires publication of kanopy-ai 0.12.0 and installation of the optional mcp extra. The base SDK continues to support Python 3.10.",
+    "data_effect": "No inspection records are changed and no processing reruns. The client and model provider may retain results. Only use a client authorized to receive data accessible to the configured key."
+  }
+}
